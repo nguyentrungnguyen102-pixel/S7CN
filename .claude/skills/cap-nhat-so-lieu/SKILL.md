@@ -63,6 +63,7 @@ python3 scripts/check_stats.py --xlsx <đường dẫn xlsx>
 
 - Project Vercel `s7cn` nối thẳng GitHub: **push lên `main` là tự deploy production**, không cần `deploy_to_vercel`.
 - Xác nhận bằng `mcp__Vercel__list_deployments` (project `prj_0AMCUSgmUwDkFDAR9ievquRiTkoH`, team `nguyennt102`, `since` = lúc push): bản `target:"production"` phải `READY` và đúng SHA vừa push.
+- Vercel MCP không kết nối được (đã gặp T51) → bỏ qua `list_deployments`, poll `curl` production (thêm `?t=$RANDOM`, 10 giây/lần, tối đa ~5 phút) cho tới khi `diff -q` khớp với `stats.html` vừa build — khớp byte tức là bản mới đã lên.
 - Netlify **không dùng nữa** — đã hết quota. Không đề xuất lại.
 
 ## Bước 6 — Xác minh production (bắt buộc)
