@@ -69,11 +69,13 @@ def main():
             "tuan": wk, "ngay": day, "gio": "7h30", "doi_thu": rnd.choice(TEAMS), "svd": rnd.choice(VENUES),
             "loai_san": "Sân 7" if wk == 12 else "Sân 11", "gf": gf, "ga": ga,
             "ban_thang": sorted(goals, key=lambda g: g["hiep"]),
-            "ban_thua": [{"thu_mon": gk, "hiep": rnd.choice(["H1", "H2"]),
+            "ban_thua": [{"hiep": rnd.choice(["H1", "H2"]),
                           "loai": "Pen" if rnd.random() < .1 else "Thường"} for _ in range(ga)],
             "pen_hong": [{"sut": rnd.choice(field), "hiep": "H2"}] if rnd.random() < .08 else [],
-            "can_pen": [{"thu_mon": gk, "hiep": "H1"}] if rnd.random() < .1 else [],
+            "can_pen": [{"hiep": "H1"}] if rnd.random() < .1 else [],
         }
+        if gk != nt.THU_MON:
+            game["thu_mon"] = gk
         for step in (poll, game):
             _, err = nt.apply_week(wb, step)
             assert not err, (wk, err)

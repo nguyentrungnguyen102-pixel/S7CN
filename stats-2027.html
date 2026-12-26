@@ -1074,14 +1074,13 @@ function renderGpm(){
   document.getElementById("gpmEl").innerHTML=s.map(p=>`<div class="cb"><div class="cbn">${p.n}</div><div class="cbw"><div class="bw"><div class="b bor" style="width:${p.gpm/mx*100}%">${p.gpm.toFixed(2)}</div></div></div><div class="cbv">${p.g}</div></div>`).join("");
 }
 
-// Trận sạch lưới không có dòng "Bàn thua" nên không biết ai bắt chính qua MG.
-// Gán cho thủ môn (theo vị trí trong Info) có mặt trận đó; nếu không có hoặc
+// Trận sạch lưới: người bắt chính nằm ở MG[tuần].k. Thiếu thì gán cho thủ môn (theo vị trí trong Info) có mặt trận đó; nếu không có hoặc
 // có ≥2 thủ môn cùng có mặt thì không gán được cho ai, chỉ tính vào tổng của đội.
 const CS={},CSW={};let CS_TEAM=0,CS_UNK=0;
 M.forEach((m,i)=>{
   if(m.ga!==0)return;
   CS_TEAM++;
-  const g=P.filter(p=>posGrp(p.p)==="GK"&&PM[p.n]&&PM[p.n][i]!==null);
+  const k=MG[m.wk]?.k,g=k?[{n:k}]:P.filter(p=>posGrp(p.p)==="GK"&&PM[p.n]&&PM[p.n][i]!==null);
   if(g.length===1){CS[g[0].n]=(CS[g[0].n]||0)+1;(CSW[g[0].n]=CSW[g[0].n]||[]).push(m.wk);}else CS_UNK++;
 });
 function renderGK(){

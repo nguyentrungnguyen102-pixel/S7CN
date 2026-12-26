@@ -201,6 +201,8 @@ def run_checks(M, MG, P, PM, report):
             mg_names.add(ev["n"])
         for ev in mg.get("ms", []):
             mg_names.add(ev["sc"])
+        if mg.get("k"):
+            mg_names.add(mg["k"])
     unknown = sorted(mg_names - p_names)
     report.check(
         "3. every sc/as/gk/ps name in MG exists in P",

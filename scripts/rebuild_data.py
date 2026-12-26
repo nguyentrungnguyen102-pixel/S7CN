@@ -219,7 +219,7 @@ def build(xlsx_path, season=DEFAULT_SEASON):
                 names.add(disp(r[10]))
             elif r[9] == "Bàn thắng":
                 names.update(disp(x) for x in (r[10], r[11]) if x)
-            elif r[9] in ("Bàn thua", "Cản Pen") and r[11]:
+            elif r[9] in ("Bàn thua", "Cản Pen", "Thủ môn") and r[11]:
                 names.add(disp(r[11]))
         dt_val = head[1]
         M7.append({
@@ -260,7 +260,7 @@ def build(xlsx_path, season=DEFAULT_SEASON):
     goals_by_player = defaultdict(lambda: defaultdict(int))  # wk -> name -> count
     MG = {}
     for wn, rows in played:
-        s_list, c_list, ps_list, ms_list = [], [], [], []
+        s_list, c_list, ps_list, ms_list, keeper = [], [], [], [], None
         for row in rows:
             kind = row[9]
             if kind == "Điểm danh":
@@ -281,11 +281,15 @@ def build(xlsx_path, season=DEFAULT_SEASON):
                 c_list.append(entry)
             elif kind == "Cản Pen":
                 ps_list.append({"n": disp(row[11]), "h": HALF_MAP.get(row[12], None)})
+            elif kind == "Thủ môn" and row[11]:  # người bắt chính trận sạch lưới (từ 2027)
+                keeper = disp(row[11])
             elif kind == "Pen hỏng":
                 ms_list.append({"sc": disp(row[10]), "h": HALF_MAP.get(row[12], None)})
         MG[wn] = {"s": s_list, "c": c_list, "ps": ps_list}
         if ms_list:
             MG[wn]["ms"] = ms_list
+        if keeper:
+            MG[wn]["k"] = keeper
 
     # Apply the implied-attendance union: scorer / assist / conceding GK
     # each imply presence, even without a Điểm danh row. Track which ones
@@ -310,6 +314,9 @@ def build(xlsx_path, season=DEFAULT_SEASON):
             if name not in attendance[wn]:
                 implied_attendance[wn].append((name, "cản pen"))
             attendance[wn].add(name)
+        if mg.get("k") and mg["k"] not in attendance[wn]:
+            implied_attendance[wn].append((mg["k"], "thủ môn"))
+            attendance[wn].add(mg["k"])
         for ev in mg.get("ms", []):
             name = ev["sc"]
             if name not in attendance[wn]:
@@ -418,9 +425,10 @@ def render_MG(MG):
             h = "null" if ev["h"] is None else ev["h"]
             ms_parts.append(f"{{sc:{js_str(ev['sc'])},h:{h}}}")
         ms = f",ms:[{','.join(ms_parts)}]" if ms_parts else ""
+        k = f",k:{js_str(mg['k'])}" if mg.get("k") else ""
         lines.append(
-            "  {wn}:{{s:[{s}],c:[{c}],ps:[{ps}]{ms}}},".format(
-                wn=wn, s=",".join(s_parts), c=",".join(c_parts), ps=",".join(ps_parts), ms=ms
+            "  {wn}:{{s:[{s}],c:[{c}],ps:[{ps}]{ms}{k}}},".format(
+                wn=wn, s=",".join(s_parts), c=",".join(c_parts), ps=",".join(ps_parts), ms=ms, k=k
             )
         )
     lines.append("};")

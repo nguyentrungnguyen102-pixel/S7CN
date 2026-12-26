@@ -26,7 +26,7 @@ class Sheet{
 }
 const names=JSON.parse(fs.readFileSync(path.join(dir,"names.json"),"utf8"));
 const sheets={"Log tuần":new Sheet(40),"Info":new Sheet(80),"Nhập liệu":new Sheet(60),"Thống kê match":new Sheet(60),"DS 2024":new Sheet(5)};
-names.forEach((n,i)=>{sheets.Info.put(i+2,3,n);sheets["Nhập liệu"].put(i+12,1,n);sheets["Nhập liệu"].put(i+12,2,false)});
+names.forEach((n,i)=>{sheets.Info.put(i+2,1,i<18?i+1:"Sub");sheets.Info.put(i+2,3,n);sheets["Nhập liệu"].put(i+12,1,n);sheets["Nhập liệu"].put(i+12,2,false)});
 const iso=d=>d.toISOString().slice(0,10);
 let title="Thông tin S7CN 2026",answer="YES";const alerts=[],files=[];
 const ss={getName:()=>title,getSheetByName:n=>sheets[n]||null,getSpreadsheetTimeZone:()=>"UTC",
@@ -73,11 +73,35 @@ ctx.khoiTaoMua2027();assert.equal(JSON.stringify(rows()),before,"khởi tạo l�
 
 // form tự nhập: người ở dòng cuối danh sách (bản v3 bỏ sót), ngày để trống, ghi đè có hỏi
 const nh=sheets["Nhập liệu"],last=names.length-1;
+let keeper="Thủ môn mới";
 const fill=(ga)=>{nh.put(1,2,"Tuần 48");nh.put(4,2,"Đội thử");nh.put(5,2,"Giga Arena");nh.put(7,2,1);nh.put(8,2,ga);
-  nh.put(12,2,true);nh.put(12+last,2,true);nh.getRange("D12:G12").setValues([[names[0],names[last],"H1","Thường"]])};
+  nh.put(12,2,true);nh.put(12+last,2,true);if(!ga)nh.put(12,9,keeper);nh.getRange("D12:G12").setValues([[names[0],names[last],"H1","Thường"]])};
 fill(0);ctx.ghiLogTuan();
 let w=rows().filter(r=>r[0]==="Tuần 48");
-assert.equal(w.length,3);assert.equal(w[1][10],names[last]);assert.equal(w[0][1],"2027-11-28");assert.equal(nh.at(12,2),false);
+assert.equal(w.length,4);assert.deepEqual(w[3].slice(9,12),["Thủ môn",null,"Thủ môn mới"]);assert.equal(w[1][10],names[last]);assert.equal(w[0][1],"2027-11-28");assert.equal(nh.at(12,2),false);
 fill(2);ctx.ghiLogTuan();assert(alerts.at(-1).startsWith("CHƯA GHI"));assert.equal(nh.at(8,2),2,"lỗi thì giữ nguyên form");
-fill(0);answer="NO";ctx.ghiLogTuan();assert.equal(rows().filter(r=>r[0]==="Tuần 48").length,3);
+fill(0);answer="NO";ctx.ghiLogTuan();assert.equal(rows().filter(r=>r[0]==="Tuần 48").length,4);
+answer="YES";ctx.xoaForm();
+
+// thủ môn: Khoa điểm danh thì mặc định Khoa, vắng thì phải khai, khai thì thắng mặc định
+const tm=o=>ctx.dongCuaTuan({tuan:47,ngay:"2027-11-21",doi_thu:"X",svd:"Y",loai_san:"Sân 11",gf:0,ga:1,ban_thua:[{hiep:"H1"}],...o},names,[],"UTC");
+let k=tm({diem_danh:["Đức Khoa"]});assert.equal(k.loi.length,0);assert.equal(k.dong[1][11],"Đức Khoa");
+assert.equal(tm({diem_danh:["Đức Khoa","Thủ môn mới"],thu_mon:"Thủ môn mới"}).dong[2][11],"Thủ môn mới");
+for(const o of[{},{ga:0,ban_thua:[]}])assert(tm({diem_danh:["Cảm"],...o}).loi.join().includes("ai bắt chính"));
+
+// sửa danh sách: chờ khi form đang tick, chặn loại nhầm, loại/thêm/đổi tên đúng dòng
+const info=()=>sheets.Info.getRange(2,1,70,10).getValues().filter(r=>r[2]);
+const main=JSON.stringify(info().slice(0,18));
+const used=new Set(rows().flatMap(r=>[r[10],r[11]])),out=["Phú Bình","An"];
+used.has(out[0])&&log.getRange(2,1,rows().length,14).setValues(ctx.docLog(log).map(r=>r.map(x=>out.includes(x)?"Cảm":x)));
+file("Info_1.json",{loai:out,them:[{biet_danh:"Tân Binh",vi_tri:"CB"}],ho_ten:{"Tiến":"Trần Tiến"}},4);
+nh.put(12,2,true);ctx.nhanTuClaude();assert(!files.at(-1).to,"form nhập dở thì chờ");
+nh.put(12,2,false);ctx.nhanTuClaude();assert.equal(files.at(-1).to,"Đã nhận",files.at(-1).desc);
+assert.equal(JSON.stringify(info().slice(0,18)),main);
+assert.deepEqual(info().map(r=>r[2]),names.filter(n=>!out.includes(n)).concat("Tân Binh"));
+assert.equal(info().find(r=>r[2]==="Tiến")[1],"Trần Tiến");
+const inf=JSON.stringify(info());
+for(const o of[{loai:["Cảm"]},{loai:["Không Có"]},{them:[{biet_danh:"Tĩnh"}]},{ho_ten:{"Lạ":"x"}},{loai:["Tiến"]}]){
+  log.getRange(log.getLastRow(),11,1,1).setValue("Tiến");file("Info_2.json",o,5);ctx.nhanTuClaude();
+  assert.equal(files.at(-1).to,"Lỗi");assert.equal(JSON.stringify(info()),inf);}
 console.log(`OK: ${js.length} file, ${played.length} dòng khớp Python`);

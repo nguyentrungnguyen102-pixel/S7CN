@@ -27,13 +27,27 @@ Có hai đường vào, đều đi tới cùng một chỗ là `Log tuần`:
    - Ảnh bình chọn: chỉ lấy khối **Tham gia**. Bình chọn là ý định, không phải kết quả: tin nhắn sau trận có người ghi bàn/kiến tạo không nằm trong bình chọn thì thêm người đó vào `diem_danh`.
    - Mới có ảnh điểm danh, chưa đá: gửi JSON chỉ có `tuan`, `ngay`, `diem_danh`. Khi có tỉ số gửi tiếp, không cần lặp lại điểm danh.
    - Cách anh viết: `H1: Khâm- Cảm` = Khâm ghi, Cảm kiến tạo. `Tĩnh Khánh` = Tĩnh ghi, Khánh kiến tạo. `Chung Pen` = pen vào. `(sút phạt)` = `Sút Phạt`. `A Hoàng lớn` = Nguyễn Hoàng. `b Cảm` = Bạn Cảm. Số đứng trước (`GF1`, `2`, `3`) là thứ tự bàn.
-3. **Thiếu thì hỏi, đừng đoán.** Gộp mọi thứ thiếu vào MỘT câu. Hay thiếu nhất: thủ môn của từng bàn thua, hiệp của bàn thua, sân, đối thủ. Được phép tự suy: ngày (theo số tuần), `loai_san` = `Sân 11`, thủ môn khi chỉ có đúng một người vị trí GK có mặt. Suy cái gì thì nói lại cho anh cái đó.
+3. **Thiếu thì hỏi, đừng đoán.** Gộp mọi thứ thiếu vào MỘT câu. Hay thiếu nhất: hiệp của bàn thua, sân, đối thủ. Được phép tự suy: ngày (theo số tuần), `loai_san` = `Sân 11`. Suy cái gì thì nói lại cho anh cái đó.
+   - **Thủ môn:** Đức Khoa có điểm danh thì mặc định Khoa bắt, không cần ghi `thu_mon`. Khoa không điểm danh mà anh chưa nói ai bắt thì **phải hỏi**, kể cả trận sạch lưới, kể cả khi có thủ môn khác điểm danh. Anh trả lời thì ghi `"thu_mon": "<biệt danh>"`; đổi thủ môn giữa trận thì ghi `thu_mon` ở từng bàn thua.
 4. **Kiểm tra:** `python3 scripts/nhap_tuan.py --json T01.json --xlsx sheet.xlsx --out nhap.xlsx`. Báo `[DỪNG]` thì sửa JSON, không lách.
 5. **Thả JSON vào Hộp nhận** bằng `create_file` (`contentMimeType: application/json`, `disableConversionToGoogleType: true`). Tên phải dạng `T01.json` hoặc `T01_diem_danh.json`, sai tên script bỏ qua. Muốn thay tuần đã có kết quả: chỉ khi anh bảo sửa, thêm `"ghi_de": true`.
 6. Làm tiếp B với **`nhap.xlsx`**, không cần chờ 5 phút.
 7. **Cuối cùng xác nhận sheet đã nhận:** file đã chuyển vào thư mục con `Đã nhận`. Nằm trong `Lỗi` thì đọc phần mô tả của file. Quá 10 phút vẫn ở ngoài nghĩa là trigger chưa bật, nhờ anh bấm "Nhận file từ Claude ngay". Chưa xác nhận được thì nói rõ là trang đã lên nhưng sheet chưa.
 
 JSON và xlsx để trong scratchpad, **không commit**.
+
+## Sửa danh sách đội
+
+Thả `Info_<gì đó>.json` vào Hộp nhận, cùng cách như trên. Khoá nào không cần thì bỏ:
+
+```json
+{"loai":["Biệt danh"], "them":[{"biet_danh":"...","ho_ten":"...","so_ao":9,"vi_tri":"CB","size":"L"}], "ho_ten":{"Biệt danh":"Họ tên mới"}}
+```
+
+- Chỉ loại được Sub chưa có số liệu mùa này. Script chờ nếu anh đang tick dở trên form.
+- Có người mới thì thả file Info trước file `T<tuần>.json`, và thêm tên Zalo vào `bi_danh_zalo.json`.
+- Đầu mùa 2027 đã loại 12 sub vắng hơn 8 trận liên tiếp của 2026. Người cũ quay lại thì thêm bằng `them`, vị trí và số áo tra ở sheet 2026.
+- Không ghi họ tên đầy đủ của thành viên vào repo.
 
 ## B. Từ sheet lên trang
 

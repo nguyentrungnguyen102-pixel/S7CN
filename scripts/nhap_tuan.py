@@ -13,7 +13,10 @@ File JSON (khoá nào không có thì bỏ):
    "ban_thang":[{"ghi":"Khâm","kien_tao":"Cảm","hiep":"H1","loai":"Thường"}],
    "ban_thua":[{"thu_mon":"Đức Khoa","hiep":"H2","loai":"Thường"}],
    "pen_hong":[{"sut":"Cảm","hiep":"H1"}], "can_pen":[{"thu_mon":"Đức Khoa","hiep":"H2"}],
+   "thu_mon":"Thủ môn mới",
    "ghi_de":false}
+  Thủ môn: Đức Khoa có điểm danh thì mặc định Khoa bắt, bỏ được "thu_mon".
+  Khoa vắng thì phải có "thu_mon" (cả trận) hoặc ghi riêng từng bàn thua.
   Tuần nghỉ:              {"tuan":5, "ngay":"...", "nghi":true}
   Mới có ảnh điểm danh:   {"tuan":1, "ngay":"...", "diem_danh":[...]}   (không gf/ga)
   Gửi tỉ số sau:          không cần lặp lại "diem_danh", lấy từ lần điểm danh trước.
@@ -30,6 +33,7 @@ COLS = 14
 LOAI_THANG = ["Thường", "Pen (Vào)", "Sút Phạt", "Phản lưới"]
 LOAI_THUA = ["Thường", "Pen"]
 SAN = ["Sân 11", "Sân 7"]
+THU_MON = "Đức Khoa"  # có điểm danh thì mặc định bắt chính
 
 
 def read_log(ws):
@@ -111,10 +115,14 @@ def week_rows(d, names, old):
     if d.get("loai_san") not in SAN:
         err.append(f"'loai_san' phải là một trong {SAN}")
     bt, bth = d.get("ban_thang") or [], d.get("ban_thua") or []
+    pens = d.get("can_pen") or []
+    tm = d.get("thu_mon") or (THU_MON if THU_MON in dd else None)
+    if not tm and (ga == 0 or any(not e.get("thu_mon") for e in bth + pens)):
+        err.append(f"{THU_MON} không điểm danh, cần cho biết ai bắt chính")
     if len(bt) != gf:
         err.append(f"tỉ số ghi {gf} bàn thắng nhưng liệt kê {len(bt)}")
     if len(bth) != ga:
-        err.append(f"tỉ số ghi {ga} bàn thua nhưng liệt kê {len(bth)} (cần tên thủ môn từng bàn)")
+        err.append(f"tỉ số ghi {ga} bàn thua nhưng liệt kê {len(bth)}")
 
     kq = "Thắng" if gf > ga else "Thua" if gf < ga else "Hòa"
     base = [label, ngay, d.get("gio"), d.get("doi_thu"), d.get("svd"), d.get("loai_san"), gf, ga, kq]
@@ -127,13 +135,15 @@ def week_rows(d, names, old):
         rows.append(base + ["Bàn thắng", ghi, kt, hiep(e, w), loai(e, LOAI_THANG, w)])
     for i, e in enumerate(bth, 1):
         w = f"bàn thua {i}"
-        rows.append(base + ["Bàn thua", None, ten(e.get("thu_mon"), w), hiep(e, w), loai(e, LOAI_THUA, w)])
+        rows.append(base + ["Bàn thua", None, ten(e.get("thu_mon") or tm, w, False), hiep(e, w), loai(e, LOAI_THUA, w)])
+    if ga == 0:  # sạch lưới: không có dòng bàn thua nào mang tên thủ môn
+        rows.append(base + ["Thủ môn", None, ten(tm, "thủ môn", False), None, None])
     for i, e in enumerate(d.get("pen_hong") or [], 1):
         w = f"pen hỏng {i}"
         rows.append(base + ["Pen hỏng", ten(e.get("sut"), w), None, hiep(e, w), "Pen (Hỏng)"])
-    for i, e in enumerate(d.get("can_pen") or [], 1):
+    for i, e in enumerate(pens, 1):
         w = f"cản pen {i}"
-        rows.append(base + ["Cản Pen", None, ten(e.get("thu_mon"), w), hiep(e, w), "Pen (Cản)"])
+        rows.append(base + ["Cản Pen", None, ten(e.get("thu_mon") or tm, w, False), hiep(e, w), "Pen (Cản)"])
     return rows, err
 
 

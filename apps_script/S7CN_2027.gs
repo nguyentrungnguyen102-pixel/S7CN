@@ -1,5 +1,5 @@
 /***********************************************************************
- * S7CN 2027 — APPS SCRIPT v4
+ * S7CN 2027 — APPS SCRIPT v5
  * Dán đè toàn bộ Code.gs của sheet "Thông tin S7CN 2027", lưu, tải lại sheet,
  * rồi bấm menu ⚽ S7CN 2027 > Khởi tạo mùa 2027 (chỉ một lần).
  *
@@ -7,6 +7,7 @@
  *  1. Tự nhập: sheet "Nhập liệu" > menu "Ghi vào Log tuần"
  *  2. Gửi ảnh cho Claude: Claude thả file T<tuần>.json vào thư mục Drive
  *     "S7CN 2027 - Hộp nhận", script tự nhận mỗi 5 phút.
+ *     File Info*.json thì sửa danh sách đội (loại sub, thêm sub, sửa họ tên).
  *
  * Log tuần 14 cột: Tuần | Ngày | Giờ | Đối thủ | SVĐ | Loại sân | GF | GA |
  *  Kết quả | Loại bản ghi | Cầu thủ | Kiến tạo/Thủ môn | Hiệp | Loại bàn
@@ -16,6 +17,7 @@ var CHU_NHAT_DAU = [2027, 1, 3];
 var SH_NHAP = "Nhập liệu", SH_LOG = "Log tuần", SH_INFO = "Info", SH_MATCH = "Thống kê match";
 var HOP_NHAN = "S7CN 2027 - Hộp nhận", DA_NHAN = "Đã nhận", BI_LOI = "Lỗi";
 var SO_COT = 14;
+var THU_MON = "Đức Khoa";   // có điểm danh thì mặc định bắt chính
 var LOAI_THANG = ["Thường", "Pen (Vào)", "Sút Phạt", "Phản lưới"];
 var LOAI_THUA = ["Thường", "Pen"];
 var LOAI_SAN = ["Sân 11", "Sân 7"];
@@ -66,6 +68,7 @@ function khoiTaoMua2027() {
   ss.getSheetByName(SH_NHAP).getRange("B1").setValue("Tuần 1");
   xoaForm();
   batTuDong();
+  nhanTuClaude();                                                       // danh sách đội 2027 đang chờ sẵn
   ui.alert("Xong. Sheet 2027 đã trống, lịch tuần bắt đầu 03/01/2027, tự nhận file từ Claude mỗi 5 phút.");
 }
 
@@ -105,6 +108,8 @@ function ghiLogTuan() {
   if (dd.length) d.diem_danh = dd;
   d.ban_thang = bang("D12:G26", ["ghi", "kien_tao", "hiep", "loai"]);
   d.ban_thua = bang("I12:K21", ["thu_mon", "hiep", "loai"]);
+  // Trận sạch lưới: chọn tên ở cột Thủ môn, bỏ trống hiệp = người bắt chính.
+  if (d.ga === 0 && d.ban_thua.length === 1 && !d.ban_thua[0].hiep) d.thu_mon = d.ban_thua.pop().thu_mon;
   d.pen_hong = bang("L12:M18", ["sut", "hiep"]);
   d.can_pen = bang("O12:P18", ["thu_mon", "hiep"]);
 
@@ -132,17 +137,75 @@ function xoaForm() {
 
 function nhanTuClaude() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var tz = ss.getSpreadsheetTimeZone();
+  if (docLog(ss.getSheetByName(SH_LOG)).some(function (r) { return namCua(r[1], tz) !== NAM; }))
+    throw new Error("Log tuần còn số liệu năm khác. Bấm 'Khởi tạo mùa 2027' trước.");
   var hop = hopNhan(), it = hop.getFiles(), ds = [];
-  while (it.hasNext()) { var f = it.next(); if (/^T\d{1,2}.*\.json$/i.test(f.getName())) ds.push(f); }
+  while (it.hasNext()) { var f = it.next(); if (/^(T\d{1,2}|Info).*\.json$/i.test(f.getName())) ds.push(f); }
   // Cũ trước mới sau: điểm danh phải vào trước tỉ số.
   ds.sort(function (a, b) { return a.getDateCreated() - b.getDateCreated(); });
   ds.forEach(function (f) {
-    var loi;
-    try { loi = ghiTuan(ss, JSON.parse(f.getBlob().getDataAsString("UTF-8"))).loi; }
+    var loi, laInfo = /^Info/i.test(f.getName());
+    if (laInfo && dangTick(ss)) return;                                 // form nhập dở: để lượt sau
+    try {
+      var d = JSON.parse(f.getBlob().getDataAsString("UTF-8"));
+      loi = laInfo ? suaInfo(ss, d) : ghiTuan(ss, d).loi;
+    }
     catch (e) { loi = [String(e)]; }
     if (loi.length) f.setDescription("LỖI: " + loi.join(" | "));
     f.moveTo(thuMucCon(hop, loi.length ? BI_LOI : DA_NHAN));
   });
+}
+
+/** Danh sách trên form lấy theo thứ tự Info, đổi Info lúc đang tick thì dấu tick nhảy sang người khác. */
+function dangTick(ss) {
+  var s = ss.getSheetByName(SH_NHAP);
+  return s.getRange(12, 2, s.getMaxRows() - 11, 1).getValues().some(function (r) { return r[0] === true; });
+}
+
+/** {"loai":[biệt danh], "them":[{biet_danh, ho_ten, so_ao, vi_tri, size}], "ho_ten":{biệt danh: họ tên}}
+ *  Chỉ loại được Sub chưa có số liệu mùa này. Có lỗi thì không sửa gì. */
+function suaInfo(ss, d) {
+  var khoa = LockService.getScriptLock();
+  khoa.waitLock(30000);
+  try {
+    var info = ss.getSheetByName(SH_INFO), loi = [], dong = {}, dauSub = 0, cuoi = 1;
+    var bang = info.getRange(2, 1, info.getMaxRows() - 1, 10).getValues();
+    bang.forEach(function (r, i) {
+      var n = String(r[2]).trim();
+      if (!n) return;
+      dong[n] = i + 2; cuoi = i + 2;
+      if (r[0] === "Sub" && !dauSub) dauSub = i + 2;
+    });
+    var loai = d.loai || [], them = d.them || [], hoTen = d.ho_ten || {}, daDa = {};
+    docLog(ss.getSheetByName(SH_LOG)).forEach(function (r) { daDa[r[10]] = daDa[r[11]] = true; });
+    loai.forEach(function (n) {
+      if (!dong[n]) loi.push("loại '" + n + "': không có trong Info");
+      else if (bang[dong[n] - 2][0] !== "Sub") loi.push("loại '" + n + "': không phải Sub");
+      else if (daDa[n]) loi.push("loại '" + n + "': đã có số liệu mùa này, loại sẽ lệch thống kê");
+    });
+    them.forEach(function (e) {
+      if (!e.biet_danh) loi.push("thêm: thiếu biet_danh");
+      else if (dong[e.biet_danh]) loi.push("thêm '" + e.biet_danh + "': đã có trong Info");
+    });
+    Object.keys(hoTen).forEach(function (n) { if (!dong[n]) loi.push("sửa tên '" + n + "': không có trong Info"); });
+    if (loi.length) return loi;
+
+    Object.keys(hoTen).forEach(function (n) { info.getRange(dong[n], 2).setValue(hoTen[n]); });
+    if (!loai.length && !them.length) return loi;
+    if (!dauSub) dauSub = cuoi + 1;
+    var cu = cuoi - dauSub + 1;
+    var moi = (cu ? info.getRange(dauSub, 1, cu, 10).getValues() : [])
+      .filter(function (r) { return loai.indexOf(String(r[2]).trim()) < 0; })
+      .concat(them.map(function (e) {
+        return ["Sub", e.ho_ten || e.biet_danh, e.biet_danh, e.so_ao || "", e.vi_tri || "", e.size || "", "", "", "", ""];
+      }))
+      .map(function (r) { return r.map(function (x) { return /^0\d+$/.test(x) ? "'" + x : x; }); });   // giữ số 0 đầu SĐT
+    if (moi.length) info.getRange(dauSub, 1, moi.length, 10).setValues(moi);
+    if (cu > moi.length) info.getRange(dauSub + moi.length, 1, cu - moi.length, 10).clearContent();
+    SpreadsheetApp.flush();
+    return loi;
+  } finally { khoa.releaseLock(); }
 }
 
 /** Chỉ nhận thư mục do chính chủ sheet tạo, không nhận thư mục trùng tên người khác chia sẻ. */
@@ -218,7 +281,7 @@ function dongCuaTuan(d, dsTen, cu, tz) {
 
   var bt = d.ban_thang || [], bth = d.ban_thua || [], ph = d.pen_hong || [], cp = d.can_pen || [];
   var chuaDa = trong(d.gf) && trong(d.ga);
-  var kq = "";
+  var kq = "", tm = d.thu_mon || (dd.indexOf(THU_MON) >= 0 ? THU_MON : "");
   if (chuaDa) {
     if (bt.length + bth.length + ph.length + cp.length) loi.push("có bàn thắng/bàn thua mà thiếu tỉ số");
   } else {
@@ -227,7 +290,9 @@ function dongCuaTuan(d, dsTen, cu, tz) {
     if (trong(d.svd)) loi.push("thiếu sân");
     if (LOAI_SAN.indexOf(d.loai_san) < 0) loi.push("loại sân phải là Sân 11 hoặc Sân 7");
     if (bt.length !== d.gf) loi.push("tỉ số ghi " + d.gf + " bàn thắng nhưng liệt kê " + bt.length);
-    if (bth.length !== d.ga) loi.push("tỉ số ghi " + d.ga + " bàn thua nhưng liệt kê " + bth.length + " (cần tên thủ môn từng bàn)");
+    if (bth.length !== d.ga) loi.push("tỉ số ghi " + d.ga + " bàn thua nhưng liệt kê " + bth.length + " ");
+    if (!tm && (d.ga === 0 || bth.concat(cp).some(function (e) { return !e.thu_mon; })))
+      loi.push(THU_MON + " không điểm danh, cần cho biết ai bắt chính");
     kq = d.gf > d.ga ? "Thắng" : d.gf < d.ga ? "Thua" : "Hòa";
   }
   var goc = [nhan, ngay, d.gio || "", d.doi_thu || "", d.svd || "", d.loai_san || "",
@@ -240,15 +305,17 @@ function dongCuaTuan(d, dsTen, cu, tz) {
   });
   bth.forEach(function (e, i) {
     var c = "bàn thua " + (i + 1);
-    dong.push(goc.concat(["Bàn thua", "", ten(e.thu_mon, c, true), hiep(e, c), loai(e, LOAI_THUA, c)]));
+    dong.push(goc.concat(["Bàn thua", "", ten(e.thu_mon || tm, c, false), hiep(e, c), loai(e, LOAI_THUA, c)]));
   });
+  // Sạch lưới không có dòng bàn thua nào mang tên thủ môn nên ghi riêng một dòng.
+  if (!chuaDa && d.ga === 0) dong.push(goc.concat(["Thủ môn", "", ten(tm, "thủ môn", false), "", ""]));
   ph.forEach(function (e, i) {
     var c = "pen hỏng " + (i + 1);
     dong.push(goc.concat(["Pen hỏng", ten(e.sut, c, true), "", hiep(e, c), "Pen (Hỏng)"]));
   });
   cp.forEach(function (e, i) {
     var c = "cản pen " + (i + 1);
-    dong.push(goc.concat(["Cản Pen", "", ten(e.thu_mon, c, true), hiep(e, c), "Pen (Cản)"]));
+    dong.push(goc.concat(["Cản Pen", "", ten(e.thu_mon || tm, c, false), hiep(e, c), "Pen (Cản)"]));
   });
   return ra(dong);
 }
