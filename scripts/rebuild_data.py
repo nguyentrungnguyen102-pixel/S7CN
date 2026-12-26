@@ -3,11 +3,12 @@
 Sheets export (Log tuần = event log, Info = canonical roster).
 
 Usage:
-    python3 scripts/rebuild_data.py --xlsx <path> [--html stats.html] [--dry-run]
+    python3 scripts/rebuild_data.py --xlsx <path> [--season 2026|2027] [--html ...] [--dry-run]
 """
 import argparse
 import json
 import re
+import sys
 import warnings
 from collections import defaultdict
 from pathlib import Path
@@ -16,10 +17,18 @@ import openpyxl
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
-DEFAULT_XLSX = (
-    "/tmp/claude-0/-home-user-S7CN/e0b2620f-aa50-5bbf-b72e-abe3d3c5249f/"
-    "scratchpad/sheet.xlsx"
-)
+
+# Mỗi mùa một trang riêng, một sheet riêng. `prev` = trang mùa trước, dùng cho
+# khối so sánh hai mùa (None = khối so sánh trong trang là số tĩnh).
+SEASONS = {
+    2026: {"html": "stats.html", "prev": None},
+    2027: {"html": "stats-2027.html", "prev": "stats.html"},
+}
+DEFAULT_SEASON = 2026
+
+
+class SheetError(Exception):
+    """Sheet sai tới mức không được phép dựng trang từ nó."""
 
 # Sheet name -> "Dương Chí Hoàng" is displayed elsewhere as "D.Chí Hoàng".
 # "Khanh" là lỗi gõ thiếu dấu của "Khánh" (bạn Duyên) ở Tuần 30 — cùng một
@@ -152,7 +161,28 @@ def load_live_links(wb):
     return links
 
 
-def build(xlsx_path):
+def check_year(weeks, season):
+    """Chốt chặn: sheet mùa mới được clone từ mùa cũ, quên khởi tạo là số liệu
+    năm cũ tràn vào trang năm mới. Có dòng nào sai năm thì dừng."""
+    bad = defaultdict(set)
+    for wk_label, rows in weeks.items():
+        for r in rows:
+            if getattr(r[1], "year", None) != season:
+                bad[wk_label].add(getattr(r[1], "year", r[1]))
+    if bad:
+        eg = ", ".join(f"{w}: {sorted(map(str, y))}" for w, y in list(bad.items())[:5])
+        raise SheetError(
+            f"{len(bad)} tuần trong 'Log tuần' không có ngày thuộc năm {season} ({eg}). "
+            f"Nhầm sheet, hoặc chưa bấm 'Khởi tạo mùa {season}'."
+        )
+
+
+def has_score(rows):
+    """Tuần mới điểm danh, chưa có tỉ số thì chưa phải một trận."""
+    return all(rows[0][i] not in (None, "") for i in (6, 7, 8))
+
+
+def build(xlsx_path, season=DEFAULT_SEASON):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # harmless pivotCache UserWarning
         wb = openpyxl.load_workbook(xlsx_path, data_only=True)
@@ -160,12 +190,16 @@ def build(xlsx_path):
     roster = load_roster(wb)
     weeks = load_weeks(wb)
     live_links = load_live_links(wb)
+    check_year(weeks, season)
 
     played = []  # (wk_num, rows) for weeks that were actually played
     skipped_other_court = []  # (wk_num, court) for weeks excluded — not Sân 11
     for wk_label, rows in weeks.items():
         if all(r[9] == "Nghỉ" for r in rows):
             continue  # week off, skip entirely
+        if not has_score(rows):
+            print(f"{wk_label}: đã điểm danh, CHƯA có tỉ số — chưa đưa lên trang")
+            continue
         court = rows[0][5]
         if court != "Sân 11":
             skipped_other_court.append((wk_num(wk_label), court))
@@ -185,7 +219,7 @@ def build(xlsx_path):
                 names.add(disp(r[10]))
             elif r[9] == "Bàn thắng":
                 names.update(disp(x) for x in (r[10], r[11]) if x)
-            elif r[9] in ("Bàn thua", "Cản Pen") and r[11]:
+            elif r[9] in ("Bàn thua", "Cản Pen", "Thủ môn") and r[11]:
                 names.add(disp(r[11]))
         dt_val = head[1]
         M7.append({
@@ -226,7 +260,7 @@ def build(xlsx_path):
     goals_by_player = defaultdict(lambda: defaultdict(int))  # wk -> name -> count
     MG = {}
     for wn, rows in played:
-        s_list, c_list, ps_list = [], [], []
+        s_list, c_list, ps_list, ms_list, keeper = [], [], [], [], None
         for row in rows:
             kind = row[9]
             if kind == "Điểm danh":
@@ -247,7 +281,15 @@ def build(xlsx_path):
                 c_list.append(entry)
             elif kind == "Cản Pen":
                 ps_list.append({"n": disp(row[11]), "h": HALF_MAP.get(row[12], None)})
+            elif kind == "Thủ môn" and row[11]:  # người bắt chính trận sạch lưới (từ 2027)
+                keeper = disp(row[11])
+            elif kind == "Pen hỏng":
+                ms_list.append({"sc": disp(row[10]), "h": HALF_MAP.get(row[12], None)})
         MG[wn] = {"s": s_list, "c": c_list, "ps": ps_list}
+        if ms_list:
+            MG[wn]["ms"] = ms_list
+        if keeper:
+            MG[wn]["k"] = keeper
 
     # Apply the implied-attendance union: scorer / assist / conceding GK
     # each imply presence, even without a Điểm danh row. Track which ones
@@ -271,6 +313,14 @@ def build(xlsx_path):
             name = ev["n"]
             if name not in attendance[wn]:
                 implied_attendance[wn].append((name, "cản pen"))
+            attendance[wn].add(name)
+        if mg.get("k") and mg["k"] not in attendance[wn]:
+            implied_attendance[wn].append((mg["k"], "thủ môn"))
+            attendance[wn].add(mg["k"])
+        for ev in mg.get("ms", []):
+            name = ev["sc"]
+            if name not in attendance[wn]:
+                implied_attendance[wn].append((name, "sút hỏng pen"))
             attendance[wn].add(name)
 
     # ---- P : roster players with >=1 match, in canonical roster order ----
@@ -370,9 +420,15 @@ def render_MG(MG):
         for ev in mg["ps"]:
             h = "null" if ev["h"] is None else ev["h"]
             ps_parts.append(f"{{n:{js_str(ev['n'])},h:{h}}}")
+        ms_parts = []
+        for ev in mg.get("ms", []):
+            h = "null" if ev["h"] is None else ev["h"]
+            ms_parts.append(f"{{sc:{js_str(ev['sc'])},h:{h}}}")
+        ms = f",ms:[{','.join(ms_parts)}]" if ms_parts else ""
+        k = f",k:{js_str(mg['k'])}" if mg.get("k") else ""
         lines.append(
-            "  {wn}:{{s:[{s}],c:[{c}],ps:[{ps}]}},".format(
-                wn=wn, s=",".join(s_parts), c=",".join(c_parts), ps=",".join(ps_parts)
+            "  {wn}:{{s:[{s}],c:[{c}],ps:[{ps}]{ms}{k}}},".format(
+                wn=wn, s=",".join(s_parts), c=",".join(c_parts), ps=",".join(ps_parts), ms=ms, k=k
             )
         )
     lines.append("};")
@@ -462,20 +518,36 @@ def replace_block(text, const_name, new_block):
     return text[:start] + new_block + text[end:]
 
 
+def prev_block(season):
+    """Danh sách trận mùa trước, lấy thẳng từ trang mùa trước nên không bao giờ lệch."""
+    prev = SEASONS[season]["prev"]
+    if not prev:
+        return None
+    text = (REPO_ROOT / prev).read_text(encoding="utf-8")
+    start, end = find_block(text, "M")
+    return text[start:end].replace("const M=", "const MPREV=", 1)
+
+
 # ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--xlsx", default=DEFAULT_XLSX)
-    ap.add_argument("--html", default=str(REPO_ROOT / "stats.html"))
+    ap.add_argument("--xlsx", required=True)
+    ap.add_argument("--season", type=int, choices=sorted(SEASONS), default=DEFAULT_SEASON)
+    ap.add_argument("--html", default=None, help="mặc định: trang của mùa đã chọn")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true",
-                    help="ghi đè kể cả khi phát hiện link xem lại sẽ bị mất")
+                    help="ghi đè kể cả khi phát hiện link xem lại / trận sẽ bị mất")
     args = ap.parse_args()
+    if args.html is None:
+        args.html = str(REPO_ROOT / SEASONS[args.season]["html"])
 
-    M, PM, P, MG, implied_attendance, log_only, skipped_other_court, M7 = build(args.xlsx)
+    try:
+        M, PM, P, MG, implied_attendance, log_only, skipped_other_court, M7 = build(args.xlsx, args.season)
+    except SheetError as e:
+        sys.exit(f"[DỪNG] {e}")
 
     block_M = render_M(M)
     block_M7 = render_M7(M7)
@@ -544,7 +616,7 @@ def main():
     text = html_path.read_text(encoding="utf-8")
     # Chốt chặn: không được âm thầm làm mất link xem lại đang có trong html.
     # Xảy ra khi file xlsx cũ hơn sheet thật (link đã được dời sang tuần khác).
-    old_links = dict(re.findall(r'\{wk:(\d+),[^}]*lv:"([^"]+)"', text))
+    old_links = dict(re.findall(r'\{wk:(\d+),[^}]*lv:"([^"]+)"', text[slice(*find_block(text, "M"))]))
     new_links = {str(m["wk"]): m["lv"] for m in M if m.get("lv")}
     lost = {w: u for w, u in old_links.items() if new_links.get(w) != u}
     if lost:
@@ -554,14 +626,26 @@ def main():
         print(f"  html đang có {len(old_links)} link, sheet cho ra {len(new_links)} link.")
         print("  Nếu không cố ý: file xlsx có thể cũ hơn sheet thật. Tải lại sheet rồi chạy lại.")
         if not args.force:
-            print("  Đã DỪNG, chưa ghi gì. Thêm --force nếu chắc chắn muốn ghi đè.")
-            return
+            sys.exit("  Đã DỪNG, chưa ghi gì. Thêm --force nếu chắc chắn muốn ghi đè.")
+
+    # Chốt chặn thứ hai: trận đang có trên trang mà sheet không cho ra. Gặp khi
+    # sheet chưa kịp nhận file từ Hộp nhận, hoặc ai đó lỡ xoá dòng trong Log tuần.
+    old_wks = {int(w) for name in ("M", "M7")
+               for w in re.findall(r"\{wk:(\d+),", text[slice(*find_block(text, name))])}
+    lost_wks = sorted(old_wks - {m["wk"] for m in M} - {m["wk"] for m in M7})
+    if lost_wks and not args.force:
+        sys.exit("\n[DỪNG] trang đang có trận mà sheet KHÔNG có: "
+                 + ", ".join(f"T{w}" for w in lost_wks)
+                 + ". Chưa ghi gì. Kiểm tra Log tuần / Hộp nhận; --force nếu cố ý xoá.")
 
     text = replace_block(text, "M", block_M)
     text = replace_block(text, "M7", block_M7)
     text = replace_block(text, "MG", block_MG)
     text = replace_block(text, "P", block_P)
     text = replace_block(text, "PM", block_PM)
+    block_prev = prev_block(args.season)
+    if block_prev:
+        text = replace_block(text, "MPREV", block_prev)
     html_path.write_text(text, encoding="utf-8")
     print(f"\nWrote updated blocks to {html_path}")
 

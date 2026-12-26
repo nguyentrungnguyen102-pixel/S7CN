@@ -1,6 +1,6 @@
 ---
 name: cap-nhat-so-lieu
-description: Cập nhật số liệu bóng đá LAIRAI FC từ Google Sheet lên stats.html rồi deploy. Dùng khi anh Nguyên nói "check số liệu", "cập nhật số liệu", "cập nhật tuần mới", "cập nhật tuần N", "chạy lại số liệu", hoặc đưa link Google Sheet của đội.
+description: Chỉ dùng cho mùa 2026, trận từ 01/2027 dùng cap-nhat-2027. Cập nhật số liệu bóng đá LAIRAI FC từ Google Sheet lên stats.html rồi deploy. Dùng khi anh Nguyên nói "check số liệu", "cập nhật số liệu", "cập nhật tuần mới", "cập nhật tuần N", "chạy lại số liệu", hoặc đưa link Google Sheet của đội.
 ---
 
 # Cập nhật số liệu LAIRAI FC

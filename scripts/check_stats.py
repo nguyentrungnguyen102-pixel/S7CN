@@ -3,7 +3,7 @@
 stats.html. No network access, no credentials required.
 
 Usage:
-    python3 scripts/check_stats.py [--html stats.html] [--xlsx <path>]
+    python3 scripts/check_stats.py [--season 2026|2027] [--html ...] [--xlsx <path>]
 
 Exit code 0 only if all hard checks pass. Warnings never fail the run.
 """
@@ -120,7 +120,7 @@ def parse_blocks(html_text):
         f"vs {len(P)} parsed entries"
     )
     raw_sc_count = len(re.findall(r'\bsc\s*:', raw_MG))
-    parsed_sc_count = sum(len(v.get("s", [])) for v in MG.values())
+    parsed_sc_count = sum(len(v.get("s", [])) + len(v.get("ms", [])) for v in MG.values())
     assert raw_sc_count == parsed_sc_count, (
         f"MG round-trip mismatch: {raw_sc_count} 'sc:' occurrences in raw text "
         f"vs {parsed_sc_count} parsed goal entries"
@@ -199,6 +199,10 @@ def run_checks(M, MG, P, PM, report):
             mg_names.add(c["gk"])
         for ev in mg.get("ps", []):
             mg_names.add(ev["n"])
+        for ev in mg.get("ms", []):
+            mg_names.add(ev["sc"])
+        if mg.get("k"):
+            mg_names.add(mg["k"])
     unknown = sorted(mg_names - p_names)
     report.check(
         "3. every sc/as/gk/ps name in MG exists in P",
@@ -307,10 +311,14 @@ def run_checks(M, MG, P, PM, report):
     return
 
 
-def run_xlsx_crosscheck(xlsx_path, M, MG, PM, report, M7=None):
+def run_xlsx_crosscheck(xlsx_path, M, MG, PM, report, M7=None, season=2026):
     import rebuild_data as rd
 
-    xM, xPM, xP, xMG, x_implied, x_log_only, x_skipped_court, xM7 = rd.build(xlsx_path)
+    try:
+        xM, xPM, xP, xMG, x_implied, x_log_only, x_skipped_court, xM7 = rd.build(xlsx_path, season)
+    except rd.SheetError as e:
+        report.check("9. html blocks match xlsx (--xlsx cross-check)", False, str(e))
+        return
 
     diffs = []
 
@@ -398,10 +406,14 @@ def check_positions(html_text, P, report):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--html", default=str(REPO_ROOT / "stats.html"))
+    ap.add_argument("--season", type=int, default=2026)
+    ap.add_argument("--html", default=None, help="mặc định: trang của mùa đã chọn")
     ap.add_argument("--xlsx", default=None)
     args = ap.parse_args()
 
+    if args.html is None:
+        import rebuild_data as rd
+        args.html = str(REPO_ROOT / rd.SEASONS[args.season]["html"])
     html_text = Path(args.html).read_text(encoding="utf-8")
     M, MG, P, PM = parse_blocks(html_text)
 
@@ -415,7 +427,7 @@ def main():
             m7_raw = js_to_json(find_block(html_text, "M7"))
         except ValueError:
             pass
-        run_xlsx_crosscheck(args.xlsx, M, MG, PM, report, m7_raw)
+        run_xlsx_crosscheck(args.xlsx, M, MG, PM, report, m7_raw, args.season)
 
     print()
     if report.hard_fail:
