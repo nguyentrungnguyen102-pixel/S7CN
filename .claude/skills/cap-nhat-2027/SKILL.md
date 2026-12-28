@@ -72,6 +72,8 @@ Trang tự tính tiền thưởng, mốc thắng và chuyên cần từ `M`/`MG`
 - `LUAT`: mức tiền (nghìn đồng), mốc tỉ lệ thắng, mốc bàn thắng/bàn thua, ngưỡng chuyên cần, nhà tài trợ. Đá phạt là thưởng thêm ngoài tiền bàn; bàn phản lưới không tính tiền.
 - `NGHI`: Chủ nhật đội nghỉ sắp tới. Tuần đã qua không đá thì tự trừ.
 
+Tiền bàn thắng, kiến tạo và hàng thủ chỉ chi khi quý đó thắng từ 60% số trận Sân 11 (anh Nguyên chốt 28/12/2026). Đá phạt, cản pen, hỏng pen tính không cần mốc. Quý chưa ngã ngũ thì trang ghi "chờ mốc".
+
 Đang chờ đội chốt, trang dùng tạm: 30% hàng thủ chia cho GK + DF theo số trận ra sân trong quý; chuyên cần từ 50%, tính từ trận đầu tham gia.
 
 ## Chạy theo lịch (không có anh ở đó)
