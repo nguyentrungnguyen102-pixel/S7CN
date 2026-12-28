@@ -70,11 +70,16 @@ Tuần mới điểm danh, chưa có tỉ số được bỏ qua tới khi có t
 Trang tự tính tiền thưởng, mốc thắng và chuyên cần từ `M`/`MG`/`PM`. Muốn đổi thì chỉ sửa hai hằng số đầu script trong `stats-2027.html`, script cập nhật tuần không đụng tới chúng:
 
 - `LUAT`: mức tiền (nghìn đồng), mốc tỉ lệ thắng, mốc bàn thắng/bàn thua, ngưỡng chuyên cần, nhà tài trợ. Đá phạt là thưởng thêm ngoài tiền bàn; bàn phản lưới không tính tiền.
+- `LUAT.thuMon`: người mặc định bắt gôn trong đội hình gợi ý.
 - `NGHI`: Chủ nhật đội nghỉ sắp tới. Tuần đã qua không đá thì tự trừ.
 
 Tiền bàn thắng, kiến tạo và hàng thủ chỉ chi khi quý đó thắng từ 60% số trận Sân 11 (anh Nguyên chốt 28/12/2026). Đá phạt, cản pen, hỏng pen tính không cần mốc. Quý chưa ngã ngũ thì trang ghi "chờ mốc".
 
 Đang chờ đội chốt, trang dùng tạm: 30% hàng thủ chia cho GK + DF theo số trận ra sân trong quý; chuyên cần từ 50%, tính từ trận đầu tham gia.
+
+## Trang tự viết nhận định
+
+Tiêu đề trận (`loi`), "việc cho Chủ nhật tới" (`viec`), điều kiện thắng (`dieuKien`) và đội hình gợi ý (`xi`) đều tính từ số liệu mỗi lần mở trang, không ai gõ tay. Sau khi cập nhật, đọc lại mục Báo cáo: câu nào sai hoặc vô lý thì sửa luật trong hàm đó, không sửa số. Màu: xanh = tốt, cam = cần sửa, đỏ chỉ là màu đội.
 
 ## Chạy theo lịch (không có anh ở đó)
 
