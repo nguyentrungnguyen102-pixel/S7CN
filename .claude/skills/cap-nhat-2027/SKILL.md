@@ -65,6 +65,15 @@ Script tự dừng, không ghi gì, khi:
 
 Tuần mới điểm danh, chưa có tỉ số được bỏ qua tới khi có tỉ số. Khối so sánh hai mùa tự lấy trận 2026 từ `stats.html`.
 
+## Luật thưởng và lịch nghỉ
+
+Trang tự tính tiền thưởng, mốc thắng và chuyên cần từ `M`/`MG`/`PM`. Muốn đổi thì chỉ sửa hai hằng số đầu script trong `stats-2027.html`, script cập nhật tuần không đụng tới chúng:
+
+- `LUAT`: mức tiền (nghìn đồng), mốc tỉ lệ thắng, mốc bàn thắng/bàn thua, ngưỡng chuyên cần, nhà tài trợ. Đá phạt là thưởng thêm ngoài tiền bàn; bàn phản lưới không tính tiền.
+- `NGHI`: Chủ nhật đội nghỉ sắp tới. Tuần đã qua không đá thì tự trừ.
+
+Đang chờ đội chốt, trang dùng tạm: 30% hàng thủ chia cho GK + DF theo số trận ra sân trong quý; chuyên cần từ 50%, tính từ trận đầu tham gia.
+
 ## Chạy theo lịch (không có anh ở đó)
 
 Chỉ làm B. Có `[DỪNG]` hoặc `[FAIL]` thì không push, báo anh đúng lỗi. Không đoán số, không `--force`.

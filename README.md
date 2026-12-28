@@ -28,6 +28,8 @@ Toàn bộ số liệu nằm trong object JS ở đầu `stats.html`:
 
 Mọi thứ khác — bảng `T` (tổng hợp) và 11 chỉ số mỗi cầu thủ — đều **tính động lúc chạy** từ `M`/`PM`/`MG`/`P`. Tuyệt đối không hardcode số liệu tính toán vào HTML.
 
+Trang 2027 có thêm `LUAT` (mức thưởng, các mốc) và `NGHI` (Chủ nhật nghỉ), sửa tay khi đội đổi luật.
+
 ## `scripts/`
 
 | File | Việc gì |

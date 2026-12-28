@@ -41,7 +41,7 @@ DISPLAY = {"Dương Chí Hoàng": "D.Chí Hoàng", "Khanh": "Khánh", "Bạn Ho�
 NO_OVERRIDE = {"Bạn Cảm": "", "Cháu a Hòa": ""}
 
 RESULT_MAP = {"Thắng": "W", "Hòa": "D", "Thua": "L"}
-GOAL_TYPE_MAP = {"thường": "normal", "pen (vào)": "pen", "sút phạt": "fk"}
+GOAL_TYPE_MAP = {"thường": "normal", "pen (vào)": "pen", "sút phạt": "fk", "phản lưới": "og"}
 HALF_MAP = {"H1": 1, "H2": 2, None: None}
 
 
